@@ -15,3 +15,4 @@ export function createApi(baseUrl) {
         removeFish: (id) => request("/api/fish/" + id, { method: "DELETE" }),
     };
 }
+
