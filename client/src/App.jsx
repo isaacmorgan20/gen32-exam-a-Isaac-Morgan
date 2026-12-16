@@ -1,17 +1,33 @@
+
 import { useEffect, useState } from "react";
 import { formatPrice, basketTotal, filterFish } from "./utils";
 
 export function FishCard({ fish, onAdd, onDelete }) {
     return (
-        <li className="card">
-            <h3>{fish.name}</h3>
+        <li className="rounded-lg p-4 shadow-md">
+            <h3 className="font-bold">{fish.name}</h3>
             <p>{formatPrice(fish.price)}</p>
             <span>{fish.status}</span>
-            {/* TODO: if the fish is not in stock, show a "Sold out" badge */}
-            <div>
-                <button onClick={onAdd(fish)}>Add to basket</button>
-                {/* TODO: the Add button must be disabled when the fish is not in stock */}
-                <button aria-label={"Delete " + fish.name} onClick={() => onDelete(fish)}>
+
+            {!fish.inStock && (
+                <span className="ml-2 rounded bg-red-100 px-2 py-1 text-red-700">
+                    Sold out
+                </span>
+            )}
+
+            <div className="mt-3 flex gap-2">
+                <button
+                    onClick={() => onAdd(fish)}
+                    disabled={!fish.inStock}
+                    className="rounded bg-blue-600 px-3 py-2 text-white disabled:opacity-50"
+                >
+                    Add to basket
+                </button>
+
+                <button
+                    aria-label={"Delete " + fish.name}
+                    onClick={() => onDelete(fish)}
+                >
                     ✕
                 </button>
             </div>
@@ -25,72 +41,181 @@ export default function App({ api }) {
     const [search, setSearch] = useState("");
     const [name, setName] = useState("");
     const [price, setPrice] = useState("");
-    // TODO: add state for loading and for an error message
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
         async function load() {
+            setLoading(true);
+            setError("");
+
             try {
                 const data = await api.getFish();
                 setFish(data);
             } catch (err) {
-                // nothing happens when it fails
+                setError("Could not load fish");
+                window.alert("Could not load fish");
+            } finally {
+                setLoading(false);
             }
         }
+
         load();
     }, [api]);
 
     function addToBasket(item) {
-        basket.push({ fish: item, kilos: 1 });
-        setBasket(basket);
+        setBasket((previousBasket) => {
+            const existing = previousBasket.find(
+                (line) => line.fish._id === item._id
+            );
+
+            if (existing) {
+                return previousBasket.map((line) =>
+                    line.fish._id === item._id
+                        ? { ...line, kilos: line.kilos + 1 }
+                        : line
+                );
+            }
+
+            return [...previousBasket, { fish: item, kilos: 1 }];
+        });
     }
 
     async function addFish(event) {
         event.preventDefault();
-        const created = await api.addFish({ name: name, price: price });
-        setFish([created, ...fish]);
-        // TODO: ignore empty names, trim the name, send the price as a Number, clear the inputs
+
+        const trimmedName = name.trim();
+
+        if (!trimmedName) return;
+
+        try {
+            const created = await api.addFish({
+                name: trimmedName,
+                price: Number(price)
+            });
+
+            setFish((previousFish) => [created, ...previousFish]);
+
+            setName("");
+            setPrice("");
+        } catch (err) {
+            window.alert("Could not add fish");
+        }
     }
 
     async function deleteFish(item) {
-        await api.removeFish(item._id);
-        // TODO: remove the fish from the list AND from the basket
+        try {
+            await api.removeFish(item._id);
+
+            setFish((previousFish) =>
+                previousFish.filter((fish) => fish._id !== item._id)
+            );
+
+            setBasket((previousBasket) =>
+                previousBasket.filter(
+                    (line) => line.fish._id !== item._id
+                )
+            );
+        } catch (err) {
+            window.alert("Could not delete fish");
+        }
     }
 
     const visible = filterFish(fish, search);
 
     return (
-        <div>
-            <h1>Volta Fish Market</h1>
+        <div className="p-4">
+            <h1 className="mb-4 text-2xl font-bold">
+                Volta Fish Market
+            </h1>
 
-            <form onSubmit={addFish}>
+            <form onSubmit={addFish} className="mb-6">
                 <label htmlFor="fish-name">Fish name</label>
-                <input id="fish-name" value={name} onChange={(e) => setName(e.target.value)} />
+                <input
+                    id="fish-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="mb-3 block border p-2"
+                />
+
                 <label htmlFor="fish-price">Price</label>
-                <input id="fish-price" type="number" value={price} onChange={(e) => setPrice(e.target.value)} />
-                <button type="submit">Add fish</button>
+                <input
+                    id="fish-price"
+                    type="number"
+                    min="0"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="mb-3 block border p-2"
+                />
+
+                <button type="submit" className="rounded bg-blue-600 p-2 text-white">
+                    Add fish
+                </button>
             </form>
 
-            <div>
+            <div className="mb-6">
                 <label htmlFor="search">Search fish</label>
-                <input id="search" onChange={(e) => setSearch(e.target.value)} />
+                <input
+                    id="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="block border p-2"
+                />
             </div>
 
-            {/* TODO: show the error message, the "Loading..." text, and "No fish match your search." */}
-            <ul id="fish">
-                {visible.map((item) => (
-                    <FishCard fish={item} onAdd={addToBasket} onDelete={deleteFish} />
-                ))}
-            </ul>
+            {error && <p role="alert">{error}</p>}
 
-            <section id="basket">
-                <h2>Your basket</h2>
-                <ul>
-                    {basket.map((line) => (
-                        <li>{line.fish.name} x {line.kilos} kg</li>
-                    ))}
-                </ul>
-                <p>Total: {formatPrice(basketTotal(basket))}</p>
-                {/* TODO: "Your basket is empty." when there is nothing in it, and a "Clear basket" button */}
+            {loading ? (
+                <p>Loading...</p>
+            ) : (
+                <>
+                    {visible.length === 0 && (
+                        <p>No fish match your search.</p>
+                    )}
+
+                    <ul
+                        id="fish"
+                        className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+                    >
+                        {visible.map((item) => (
+                            <FishCard
+                                key={item._id}
+                                fish={item}
+                                onAdd={addToBasket}
+                                onDelete={deleteFish}
+                            />
+                        ))}
+                    </ul>
+                </>
+            )}
+
+            <section id="basket" className="mt-8">
+                <h2 className="mb-3 text-xl font-bold">Your basket</h2>
+
+                {basket.length === 0 ? (
+                    <p>Your basket is empty.</p>
+                ) : (
+                    <>
+                        <ul>
+                            {basket.map((line) => (
+                                <li key={line.fish._id}>
+                                    {line.fish.name} x {line.kilos} kg
+                                </li>
+                            ))}
+                        </ul>
+
+                        <p className="mt-3 font-bold">
+                            Total: {formatPrice(basketTotal(basket))}
+                        </p>
+                    </>
+                )}
+
+                <button
+                    onClick={() => setBasket([])}
+                    className="mt-3 rounded bg-red-600 p-2 text-white"
+                >
+                    Clear basket
+                </button>
             </section>
         </div>
     );
